@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>AI Courtroom</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', sans-serif;
+    }
+
+    body {
+      background: linear-gradient(135deg, #0d0d0d, #1a1a1a);
+      color: #f1f1f1;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .container {
+      background: #121212;
+      padding: 2rem 3rem;
+      border-radius: 16px;
+      box-shadow: 0 0 30px rgba(255, 255, 255, 0.05);
+      max-width: 700px;
+      width: 100%;
+    }
+
+    h2 {
+      text-align: center;
+      font-size: 1.8rem;
+      margin-bottom: 1.5rem;
+      color: #ffffff;
+    }
+
+    .role-buttons {
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    button {
+      width: 100%;
+      background: #2a2a2a;
+      border: none;
+      padding: 1rem;
+      color: #fff;
+      font-size: 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+
+    button:hover {
+      background: #404040;
+    }
+
+    .chat-container {
+      display: flex;
+      flex-direction: column;
+      height: 70vh;
+    }
+
+    .role-banner {
+      background: #262626;
+      color: #ddd;
+      text-align: center;
+      padding: 0.75rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      font-size: 0.95rem;
+    }
+
+    .chat-box {
+      flex-grow: 1;
+      overflow-y: auto;
+      padding: 1rem;
+      background: #1a1a1a;
+      border-radius: 10px;
+      margin-bottom: 1rem;
+    }
+
+    .message {
+      margin: 0.5rem 0;
+      line-height: 1.5;
+    }
+
+    .message.user {
+      text-align: right;
+      color: #c7f9cc;
+    }
+
+    .message.assistant {
+      text-align: left;
+      color: #ffebc6;
+    }
+
+    form {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    input {
+      flex-grow: 1;
+      padding: 0.8rem;
+      border: none;
+      border-radius: 8px;
+      background: #2a2a2a;
+      color: #fff;
+      font-size: 1rem;
+    }
+
+    input:focus {
+      outline: 2px solid #555;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+
+    <!-- Role Selection -->
+    <section id="role-section">
+      <h2>Welcome to the AI Courtroom</h2>
+      <p style="text-align:center; margin-bottom:1rem;">Choose your role to begin:</p>
+      <div class="role-buttons">
+        <button id="judgeBtn">I am a Judge</button>
+        <button id="lawyerBtn">I am a Lawyer</button>
+      </div>
+    </section>
+
+    <!-- Chat Section -->
+    <section id="chat-section" class="hidden">
+      <div class="chat-container">
+        <div class="role-banner" id="roleBanner"></div>
+
+        <div class="chat-box" id="chatBox"></div>
+
+        <form id="chatForm">
+          <input type="text" id="userInput" placeholder="Type your message..." required />
+          <button type="submit">Send</button>
+        </form>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const BACKEND_URL = "https://4f5abc7cdc59.ngrok-free.app"; // Update if needed
+
+    const roleSection = document.getElementById('role-section');
+    const chatSection = document.getElementById('chat-section');
+    const roleBanner = document.getElementById('roleBanner');
+    const chatBox = document.getElementById('chatBox');
+    const form = document.getElementById('chatForm');
+    const input = document.getElementById('userInput');
+
+    let userRole = "";
+
+    // Handle role selection
+    document.getElementById('judgeBtn').addEventListener('click', () => startChat('judge'));
+    document.getElementById('lawyerBtn').addEventListener('click', () => startChat('lawyer'));
+
+    async function startChat(role) {
+      userRole = role;
+      roleSection.classList.add('hidden');
+      chatSection.classList.remove('hidden');
+      roleBanner.innerText = `You are a ${role === 'judge' ? 'Judge' : 'Lawyer'} in this AI Courtroom Simulation`;
+
+      // Define system prompt for AI
+      const systemPrompt =
+        role === 'judge'
+          ? "You are an AI Lawyer presenting your case to a Judge in a high court. Start the session by describing your client's problem in detail, clearly stating the case facts and desired outcome."
+          : "You are an AI Judge presiding over a courtroom. Start the session by introducing the case briefly and asking the lawyer to present their arguments.";
+
+      // Initial UI messages
+      addAssistantMessage("Welcome to the AI Courtroom. The session has begun.");
+
+      // Send system prompt to backend to trigger AI’s first message
+      try {
+        const res = await fetch(`${BACKEND_URL}/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: `[System Instruction for Role: ${userRole.toUpperCase()}] ${systemPrompt}`
+          })
+        });
+
+        if (!res.ok) throw new Error("Backend error " + res.status);
+        const data = await res.json();
+
+        addAssistantMessage(data.response);
+
+      } catch (err) {
+        addAssistantMessage("⚠️ Could not connect to the backend. Please try again later.");
+        console.error(err);
+      }
+    }
+
+    // Handle chat input
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const userText = input.value.trim();
+      if (!userText) return;
+
+      addUserMessage(userText);
+
+      try {
+        const res = await fetch(`${BACKEND_URL}/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: `[Role: ${userRole.toUpperCase()}] ${userText}`
+          })
+        });
+
+        if (!res.ok) throw new Error("Backend error " + res.status);
+        const data = await res.json();
+
+        addAssistantMessage(data.response);
+
+      } catch (err) {
+        addAssistantMessage("⚠️ Could not connect to the backend. Please try again later.");
+        console.error(err);
+      }
+
+      input.value = "";
+      chatBox.scrollTop = chatBox.scrollHeight;
+    });
+
+    function addUserMessage(text) {
+      const msg = document.createElement("div");
+      msg.className = "message user";
+      msg.textContent = "You: " + text;
+      chatBox.appendChild(msg);
+    }
+
+    function addAssistantMessage(text) {
+      const msg = document.createElement("div");
+      msg.className = "message assistant";
+      msg.textContent = "Assistant: " + text;
+      chatBox.appendChild(msg);
+    }
+  </script>
+</body>
+
+</html>
